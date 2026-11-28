@@ -460,32 +460,67 @@ export default function App() {
     }
   }
 
-  async function checkApi() {
-    try {
-      // /health is public and must not depend on a browser auth session.
-      const response = await fetch(`${API}/health`);
+  const apiWakePromise = useRef(null);
 
-      if (!response.ok) {
-        throw new Error();
+  // Wake the Render service as soon as the Vercel app opens.
+  // A sleeping Render Free service may need several requests/time to start.
+  async function wakeApi() {
+    if (apiWakePromise.current) return apiWakePromise.current;
+
+    const wakeAttempt = (async () => {
+      setApiStatus("checking");
+      const startedAt = Date.now();
+      const timeoutMs = 120000;
+
+      while (Date.now() - startedAt < timeoutMs) {
+        try {
+          const response = await fetch(`${API}/health`, {
+            method: "GET",
+            cache: "no-store"
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            if (data.status === "ok") {
+              setApiStatus("online");
+              return true;
+            }
+          }
+        } catch {
+          // Expected while Render is waking up or restarting.
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 3000));
       }
 
-      const data = await response.json();
-
-      if (data.status !== "ok") {
-        throw new Error();
-      }
-
-      setApiStatus("online");
-
-      await Promise.all([
-        loadDocuments(),
-        loadSearchStatus()
-      ]);
-
-    } catch {
       setApiStatus("offline");
+      return false;
+    })();
+
+    apiWakePromise.current = wakeAttempt;
+    try {
+      return await wakeAttempt;
+    } finally {
+      apiWakePromise.current = null;
     }
   }
+
+  async function checkApi() {
+    const ready = await wakeApi();
+    if (!ready) return false;
+
+    await Promise.all([
+      loadDocuments(),
+      loadSearchStatus()
+    ]);
+    return true;
+  }
+
+  // Run independently of authentication: opening the public Vercel URL
+  // starts the Render API even when the visitor has not signed in yet.
+  useEffect(() => {
+    wakeApi();
+  }, []);
 
   // Subscribe before reading persisted auth state so an OAuth/refresh event
   // cannot be overwritten by a slower getSession() result.
@@ -531,8 +566,8 @@ export default function App() {
       return;
     }
     const initializeApp = async () => {
-      await checkApi();
-      await loadChats();
+      const ready = await checkApi();
+      if (ready) await loadChats();
     };
     initializeApp();
   }, [session?.user?.id]);
@@ -792,6 +827,10 @@ export default function App() {
   async function send(text = message) {
     const value = text.trim();
     if (!value || isSending) return;
+    if (apiStatus !== "online") {
+      setNotice("IntelliDoc AI is connecting to the server. Please wait a moment and try again.");
+      return;
+    }
 
     // A non-null index means the user is editing an existing question.
     const editIndex = editingMessage;
@@ -1258,7 +1297,7 @@ export default function App() {
               <button
                 className="upload-main"
                 onClick={() => picker.current?.click()}
-                disabled={uploading}
+                disabled={uploading || apiStatus !== "online"}
               >
                 <FileUp size={16} />
                 {uploading ? "Processing…" : "Upload PDFs"}
@@ -1549,7 +1588,7 @@ export default function App() {
                 <button
                   className="attach"
                   onClick={() => picker.current?.click()}
-                  disabled={uploading}
+                  disabled={uploading || apiStatus !== "online"}
                   title="Upload PDF"
                 >
                   <Paperclip size={19} />
@@ -1568,13 +1607,13 @@ export default function App() {
                       send();
                     }
                   }}
-                  disabled={isSending}
-                  placeholder="Ask anything about your documents..."
+                  disabled={isSending || apiStatus !== "online"}
+                  placeholder={apiStatus === "online" ? "Ask anything about your documents..." : "Connecting to IntelliDoc AI server..."}
                 />
 
                 <button
                   className="send"
-                  disabled={!message.trim() || isSending}
+                  disabled={!message.trim() || isSending || apiStatus !== "online"}
                   onClick={() => send()}
                   title="Send message"
                 >
