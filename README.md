@@ -173,7 +173,7 @@ pdf_rag/
 ├── requirements.txt
 ├── .dockerignore
 ├── .gitignore
-├── .env.example
+├── .env.
 └── README.md
 ```
 
@@ -338,7 +338,10 @@ Run the migration script using the Python environment configured for the backend
 
 ![IntelliDoc AI Chat Interface](https://github.com/user-attachments/assets/0d7c33dd-4f4c-4855-8747-4b48a5a9bcc9)
 
-**Live Website:** [View IntelliDoc AI](YOUR_DEPLOYED_WEBSITE_URL)
+**Live Website:** [View IntelliDoc AI](https://pdf-rag-1wpu.vercel.app)
+
+**Render might sleep please open** [View Render Backend](https://intellidoc-backend-v1.onrender.com)
+
 
 ## Future Enhancements
 
