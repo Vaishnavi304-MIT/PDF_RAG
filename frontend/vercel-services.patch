@@ -1,0 +1,65 @@
+diff --git a/README.md b/README.md
+index 6182e5f..d544685 100644
+--- a/README.md
++++ b/README.md
+@@ -227,7 +227,7 @@ Use the actual variable names expected by your application configuration. Never
+ cd backend
+ python -m venv .venv
+ .venv\Scripts\activate
+-pip install -r ../requirements.txt
++pip install -r requirements.txt
+ ```
+ 
+ Configure `backend/.env` before starting the server.
+diff --git a/backend/Dockerfile b/backend/Dockerfile
+index 715654f..787f1d9 100644
+--- a/backend/Dockerfile
++++ b/backend/Dockerfile
+@@ -15,8 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
+ 
+ RUN python -m pip install --upgrade pip
+ 
+-# requirements.txt is at the repository root (build context root)
+-COPY requirements.txt ./requirements.txt
++# Paths are relative to the repository root (build context root)
++COPY backend/requirements.txt ./requirements.txt
+ RUN pip install --no-cache-dir -r requirements.txt
+ 
+ COPY backend/app/ ./app/
+diff --git a/requirements.txt b/backend/requirements.txt
+similarity index 100%
+rename from requirements.txt
+rename to backend/requirements.txt
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 6008605..e83042e 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -13,7 +13,13 @@ import {
+   MessageSquare, Copy, Pencil, Check
+ } from "lucide-react";
+ 
+-const API = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
++// Use VITE_API_BASE_URL if set. Otherwise call port 8000 during local use,
++// and the same domain (routed by vercel.json) when deployed.
++const API =
++  import.meta.env.VITE_API_BASE_URL ||
++  (["localhost", "127.0.0.1"].includes(window.location.hostname)
++    ? "http://127.0.0.1:8000"
++    : "");
+ 
+ function AuthScreen() {
+   const [mode, setMode] = useState("signin");
+diff --git a/frontend/vercel.json b/vercel.json
+similarity index 99%
+rename from frontend/vercel.json
+rename to vercel.json
+index 352f17d..c9d97d7 100644
+--- a/frontend/vercel.json
++++ b/vercel.json
+@@ -18,4 +18,4 @@
+     { "source": "/openapi.json", "destination": { "service": "backend" } },
+     { "source": "/(.*)", "destination": { "service": "frontend" } }
+   ]
+-}
+\ No newline at end of file
++}
