@@ -15,6 +15,30 @@ import {
 
 const API = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
+async function readApiResponse(response) {
+  const raw = await response.text();
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(
+      response.status >= 500
+        ? "The server returned an unexpected error. Please try again."
+        : "The server returned an invalid response."
+    );
+  }
+}
+
+function safeExternalUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+
 function AuthScreen() {
   const [mode, setMode] = useState("signin");
   const [email, setEmail] = useState("");
@@ -641,7 +665,7 @@ export default function App() {
 
     for (const file of selected) {
       if (file.size > 50 * 1024 * 1024) {
-        setNotice(`${file.name} exceeds the 20 MB limit.`);
+        setNotice(`${file.name} exceeds the 50 MB limit.`);
         continue;
       }
 
@@ -657,7 +681,7 @@ export default function App() {
           }
         );
 
-        const data = await response.json();
+        const data = await readApiResponse(response);
 
         if (!response.ok) {
           throw new Error(data.detail || "Upload failed.");
@@ -816,9 +840,7 @@ export default function App() {
         })
       });
 
-      const data = await response.json().catch(() => {
-        throw new Error("Backend returned an invalid response.");
-      });
+      const data = await readApiResponse(response);
 
       if (!response.ok) {
         throw new Error(data.detail || "Could not generate an answer.");
@@ -834,9 +856,9 @@ export default function App() {
           role: "assistant",
           content: data.answer,
           mode: data.mode,
-          document_sources: data.document_sources || [],
-          web_sources: data.web_sources || [],
-          suggested_questions: data.suggested_questions || []
+          document_sources: Array.isArray(data.document_sources) ? data.document_sources : [],
+          web_sources: Array.isArray(data.web_sources) ? data.web_sources : [],
+          suggested_questions: Array.isArray(data.suggested_questions) ? data.suggested_questions : []
         };
         return updated;
       });
@@ -1438,17 +1460,39 @@ export default function App() {
 
                         )}
                         
-                        {m.sources?.length > 0 && (
+                        {m.document_sources?.length > 0 && (
                           <div className="message-sources">
-                            <b>Sources</b>
-                            {m.sources.map((source, j) => (
+                            <b>PDF sources</b>
+                            {m.document_sources.map((source, j) => (
                               <span
-                                key={`${source.document_id}-${source.page_number}-${j}`}
+                                key={`${source.document_id || "document"}-${source.page_number ?? "page"}-${j}`}
                               >
-                                {source.filename} · Page {source.page_number}
+                                {source.filename || "Uploaded PDF"}
+                                {source.page_number ? ` · Page ${source.page_number}` : ""}
                               </span>
                             ))}
+                          </div>
+                        )}
 
+                        {m.web_sources?.length > 0 && (
+                          <div className="message-sources web-sources">
+                            <b>Web references</b>
+                            {m.web_sources.map((source, j) => {
+                              const href = safeExternalUrl(source.url || source.link || source.href);
+                              const label = source.title || source.name || source.domain || `Web reference ${j + 1}`;
+                              return (
+                                <span key={`${href || label}-${j}`}>
+                                  {href ? (
+                                    <a href={href} target="_blank" rel="noopener noreferrer">
+                                      {label}
+                                    </a>
+                                  ) : (
+                                    label
+                                  )}
+                                  {source.snippet ? <small>{source.snippet}</small> : null}
+                                </span>
+                              );
+                            })}
                           </div>
                         )}
 

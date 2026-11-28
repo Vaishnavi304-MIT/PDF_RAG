@@ -47,7 +47,6 @@ app = FastAPI(title="IntelliDoc AI API", version="1.1.0")
 _default_origins = [
     "http://localhost:5173", "http://127.0.0.1:5173",
     "http://localhost:8080", "http://127.0.0.1:8080",
-    "https://pdf-rag-1wpu.vercel.app", "https://pdfrag-backend.vercel.app",
 ]
 _allowed_origins = [
     origin.strip()
@@ -213,41 +212,33 @@ def split_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP):
     return result
 
 
-
 def get_model():
-    global model
+    """Lazily initialize FastEmbed and keep its model cache in Vercel's writable /tmp.
 
+    Vercel function instances are ephemeral: /tmp can be reused by warm instances,
+    but it is not persistent storage and a cold instance may need to download the
+    model again.
+    """
+    global model
     if model is None:
         with model_lock:
             if model is None:
-                import os
-
-                cache_dir = os.getenv(
-                    "FASTEMBED_CACHE_DIR",
-                    "/tmp/fastembed_cache"
+                cache_dir = Path(
+                    os.getenv("FASTEMBED_CACHE_DIR", "/tmp/fastembed_cache")
                 )
-
-                os.makedirs(cache_dir, exist_ok=True)
-
-                logger.info(
-                    "Initializing FastEmbed model: %s",
-                    MODEL_NAME
-                )
+                cache_dir.mkdir(parents=True, exist_ok=True)
 
                 model = TextEmbedding(
                     model_name=MODEL_NAME,
-                    cache_dir=cache_dir,
-                    threads=2,
-                    providers=["CPUExecutionProvider"],
-                    lazy_load=False
+                    cache_dir=str(cache_dir),
+                    device=os.getenv("EMBEDDING_DEVICE", "cpu"),
                 )
-
                 logger.info(
-                    "FastEmbed model initialized successfully."
+                    "FastEmbed model initialized: %s (cache=%s)",
+                    MODEL_NAME,
+                    cache_dir,
                 )
-
     return model
-
 
 
 def encode_texts(texts: list[str]) -> list[list[float]]:
@@ -436,11 +427,31 @@ async def upload_document(file: UploadFile = File(...), ctx: AuthContext = Depen
     original_name = Path(file.filename or "document.pdf").name
     if not original_name.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
-    content = await file.read()
+    if file.content_type not in (None, "", "application/pdf", "application/octet-stream"):
+        raise HTTPException(status_code=415, detail="The uploaded file must be a PDF.")
+    # Read in bounded chunks so oversized uploads are rejected before the
+    # entire request is copied into memory. PyMuPDF still needs the final
+    # byte buffer for parsing, but this prevents unbounded reads.
+    parts: list[bytes] = []
+    total_size = 0
+    try:
+        while True:
+            part = await file.read(1024 * 1024)
+            if not part:
+                break
+            total_size += len(part)
+            if total_size > MAX_FILE_SIZE:
+                raise HTTPException(
+                    status_code=413,
+                    detail="PDF exceeds the 50 MB upload limit.",
+                )
+            parts.append(part)
+    finally:
+        await file.close()
+
+    content = b"".join(parts)
     if not content:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
-    if len(content) > MAX_FILE_SIZE:
-        raise HTTPException(status_code=413, detail="PDF exceeds the 50 MB upload limit.")
     if not content.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="The file does not appear to be a valid PDF.")
 
@@ -767,20 +778,34 @@ def chat(request: ChatRequest, ctx: AuthContext = Depends(require_user)):
         ).eq("owner_id", ctx.user_id).execute()
 
         document_sources, seen = [], set()
-        for item in result["document_chunks"]:
-            key = (item["document_id"], item["page_number"])
+        document_chunks = result.get("document_chunks") or []
+        for item in document_chunks:
+            document_id = item.get("document_id")
+            page_number = item.get("page_number")
+            key = (document_id, page_number)
             if key not in seen:
                 seen.add(key)
                 document_sources.append({
-                    "document_id": item["document_id"], "filename": item["filename"],
-                    "page_number": item["page_number"], "score": item.get("score", 0),
+                    "document_id": document_id,
+                    "filename": item.get("filename") or "Uploaded PDF",
+                    "page_number": page_number,
+                    "score": item.get("score", 0),
                 })
+
+        # Keep the API response shape predictable for the frontend.
+        web_sources = result.get("web_sources") or []
+        if not isinstance(web_sources, list):
+            web_sources = []
+
         return {
-            "chat_id": chat_id, "answer": result["answer"], "mode": result["mode"],
-            "document_sources": document_sources, "web_sources": result["web_sources"],
-            "used_web_search": result["used_web_search"],
-            "retrieved_count": len(result["document_chunks"]),
-            "suggested_questions": result["suggested_questions"],
+            "chat_id": chat_id,
+            "answer": result.get("answer", ""),
+            "mode": result.get("mode", "document"),
+            "document_sources": document_sources,
+            "web_sources": web_sources,
+            "used_web_search": bool(result.get("used_web_search")),
+            "retrieved_count": len(document_chunks),
+            "suggested_questions": result.get("suggested_questions") or [],
         }
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

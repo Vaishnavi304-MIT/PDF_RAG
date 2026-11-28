@@ -1,6 +1,7 @@
 {
   "dependencies": {
-    "@marsidev/react-turnstile": "^1.6.3"
+    "@marsidev/react-turnstile": "^1.6.3",
+    "tus-js-client": "^4.3.1"
   },
   "devDependencies": {
     "supabase": "^3.4.0"
