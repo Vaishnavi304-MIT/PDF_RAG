@@ -47,6 +47,7 @@ app = FastAPI(title="IntelliDoc AI API", version="1.1.0")
 _default_origins = [
     "http://localhost:5173", "http://127.0.0.1:5173",
     "http://localhost:8080", "http://127.0.0.1:8080",
+    "https://pdf-rag-1wpu.vercel.app", "https://pdfrag-backend.vercel.app",
 ]
 _allowed_origins = [
     origin.strip()
