@@ -213,11 +213,31 @@ def split_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP):
 
 
 def get_model():
+    """Lazily initialize FastEmbed and keep its model cache in Vercel's writable /tmp.
+
+    Vercel function instances are ephemeral: /tmp can be reused by warm instances,
+    but it is not persistent storage and a cold instance may need to download the
+    model again.
+    """
     global model
     if model is None:
         with model_lock:
             if model is None:
-                model = TextEmbedding(MODEL_NAME, device=os.getenv("EMBEDDING_DEVICE", "cpu"))
+                cache_dir = Path(
+                    os.getenv("FASTEMBED_CACHE_DIR", "/tmp/fastembed_cache")
+                )
+                cache_dir.mkdir(parents=True, exist_ok=True)
+
+                model = TextEmbedding(
+                    model_name=MODEL_NAME,
+                    cache_dir=str(cache_dir),
+                    device=os.getenv("EMBEDDING_DEVICE", "cpu"),
+                )
+                logger.info(
+                    "FastEmbed model initialized: %s (cache=%s)",
+                    MODEL_NAME,
+                    cache_dir,
+                )
     return model
 
 
@@ -321,6 +341,27 @@ def health():
         "service": "IntelliDoc AI API",
         "supabase_configured": bool(url and key),
     }
+
+
+@app.get("/api/health/model")
+def embedding_model_health():
+    """Diagnostic endpoint: actually loads FastEmbed and generates one vector."""
+    try:
+        vector = encode_texts(["IntelliDoc AI embedding model health check"])[0]
+        return {
+            "status": "ok",
+            "model": MODEL_NAME,
+            "dimensions": len(vector),
+            "cache_dir": os.getenv("FASTEMBED_CACHE_DIR", "/tmp/fastembed_cache"),
+        }
+    except Exception as exc:
+        logger.exception("FastEmbed model health check failed.")
+        return {
+            "status": "error",
+            "model": MODEL_NAME,
+            "error_type": type(exc).__name__,
+            "detail": str(exc),
+        }
 
 
 @app.post("/api/auth/verify-captcha")

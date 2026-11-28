@@ -47,3 +47,5 @@ node_modules
 
 .branches
 .temp
+.vercel
+.env*
