@@ -2,6 +2,10 @@
 
 IntelliDoc AI is a full-stack AI document assistant that allows users to upload PDF files, ask questions in natural language, and receive context-aware answers using **Retrieval-Augmented Generation (RAG)**. It combines semantic search, Large Language Models (LLMs), and web search to simplify document understanding.
 
+**Live Website:** [View IntelliDoc AI](https://pdf-rag-1wpu-me-9b52.vercel.app)
+
+**Render might sleep please open** [View Render Backend](https://intellidoc-backend-v1.onrender.com)
+
 ## Technology Stack
 
 | Category | Technologies |
@@ -338,9 +342,6 @@ Run the migration script using the Python environment configured for the backend
 
 ![IntelliDoc AI Chat Interface](https://github.com/user-attachments/assets/0d7c33dd-4f4c-4855-8747-4b48a5a9bcc9)
 
-**Live Website:** [View IntelliDoc AI](https://pdf-rag-1wpu-me-9b52.vercel.app)
-
-**Render might sleep please open** [View Render Backend](https://intellidoc-backend-v1.onrender.com)
 
 
 ## Future Enhancements
