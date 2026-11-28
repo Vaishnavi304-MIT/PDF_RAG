@@ -338,7 +338,7 @@ Run the migration script using the Python environment configured for the backend
 
 ![IntelliDoc AI Chat Interface](https://github.com/user-attachments/assets/0d7c33dd-4f4c-4855-8747-4b48a5a9bcc9)
 
-**Live Website:** [View IntelliDoc AI](https://pdf-rag-1wpu.vercel.app)
+**Live Website:** [View IntelliDoc AI](https://pdf-rag-1wpu-me-9b52.vercel.app)
 
 **Render might sleep please open** [View Render Backend](https://intellidoc-backend-v1.onrender.com)
 
