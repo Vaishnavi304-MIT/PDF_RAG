@@ -357,7 +357,7 @@ export default function App() {
   const [chatSessions, setChatSessions] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [title, setTitle] = useState("New conversation");
-  const [sidebar, setSidebar] = useState(true);
+  const [sidebar, setSidebar] = useState(() => window.innerWidth > 760);
   const [notice, setNotice] = useState("");
   const [uploading, setUploading] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -936,8 +936,7 @@ export default function App() {
   return (
     <div className="shell">
 
-      {sidebar && (
-        <aside className="sidebar">
+      <aside className={`sidebar ${sidebar ? "sidebar-open" : "sidebar-closed"}`}>
 
           <div className="brand">
             <div className="brand-icon">
@@ -950,11 +949,13 @@ export default function App() {
             </div>
 
             <button
-              className="icon-btn collapse"
+              type="button"
+              className="icon-btn collapse sidebar-close"
               onClick={() => setSidebar(false)}
-              title="Collapse sidebar"
+              title="Close sidebar"
+              aria-label="Close sidebar"
             >
-              <PanelLeftClose size={17} />
+              <X size={19} />
             </button>
           </div>
 
@@ -1085,6 +1086,14 @@ export default function App() {
           </div>
 
         </aside>
+
+      {sidebar && (
+        <button
+          type="button"
+          className="sidebar-backdrop"
+          aria-label="Close sidebar"
+          onClick={() => setSidebar(false)}
+        />
       )}
 
       <main className="main">
@@ -1105,14 +1114,15 @@ export default function App() {
 
           <div className="top-left">
 
-            {!sidebar && (
-              <button
-                className="icon-btn"
-                onClick={() => setSidebar(true)}
-              >
-                <Menu size={19} />
-              </button>
-            )}
+            <button
+              type="button"
+              className="icon-btn mobile-sidebar-toggle"
+              onClick={() => setSidebar(value => !value)}
+              aria-label={sidebar ? "Close navigation menu" : "Open navigation menu"}
+              title="Toggle navigation"
+            >
+              <Menu size={19} />
+            </button>
 
             <div>
               <b>
