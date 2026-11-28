@@ -212,33 +212,41 @@ def split_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP):
     return result
 
 
-def get_model():
-    """Lazily initialize FastEmbed and keep its model cache in Vercel's writable /tmp.
 
-    Vercel function instances are ephemeral: /tmp can be reused by warm instances,
-    but it is not persistent storage and a cold instance may need to download the
-    model again.
-    """
+def get_model():
     global model
+
     if model is None:
         with model_lock:
             if model is None:
-                cache_dir = Path(
-                    os.getenv("FASTEMBED_CACHE_DIR", "/tmp/fastembed_cache")
+                import os
+
+                cache_dir = os.getenv(
+                    "FASTEMBED_CACHE_DIR",
+                    "/tmp/fastembed_cache"
                 )
-                cache_dir.mkdir(parents=True, exist_ok=True)
+
+                os.makedirs(cache_dir, exist_ok=True)
+
+                logger.info(
+                    "Initializing FastEmbed model: %s",
+                    MODEL_NAME
+                )
 
                 model = TextEmbedding(
                     model_name=MODEL_NAME,
-                    cache_dir=str(cache_dir),
-                    device=os.getenv("EMBEDDING_DEVICE", "cpu"),
+                    cache_dir=cache_dir,
+                    threads=2,
+                    providers=["CPUExecutionProvider"],
+                    lazy_load=False
                 )
+
                 logger.info(
-                    "FastEmbed model initialized: %s (cache=%s)",
-                    MODEL_NAME,
-                    cache_dir,
+                    "FastEmbed model initialized successfully."
                 )
+
     return model
+
 
 
 def encode_texts(texts: list[str]) -> list[list[float]]:

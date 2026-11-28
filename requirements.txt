@@ -11,3 +11,4 @@ supabase
 ddgs
 aiohttp
 storage3
+onnxruntime
